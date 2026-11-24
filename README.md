@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Orbe: ERP AI-first (protótipo de demonstração)
 
-## Getting Started
+Protótipo navegável de um ERP para PMEs brasileiras. O usuário opera o negócio **conversando com o
+Copiloto** e o sistema age, valida e se recusa quando os números não fecham. Todos os dados são de uma
+empresa fictícia (Nexo Tecnologia, Simples Nacional, São Paulo).
 
-First, run the development server:
+> **Demonstração.** Emissão de NF-e/NFS-e, Pix, WhatsApp e banco são **simulados**. Não há login nem
+> multi-tenant. O plano do produto real está em [`docs/plano.md`](docs/plano.md).
+
+## Rodar
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+cp .env.example .env.local   # opcional: coloque ANTHROPIC_API_KEY para usar o Claude
+pnpm dev                     # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Sem chave de API:** o Copiloto roda no *modo roteirizado*, que entende as frases do roteiro
+  (`docs/roteiro-demo.md`) e chama as mesmas ações do catálogo.
+- **Com `ANTHROPIC_API_KEY`:** o Copiloto usa `claude-opus-5-5` com as ações como ferramentas.
+- **Reiniciar a demo:** botão "Reiniciar demonstração" no rodapé do menu, que volta os dados ao estado inicial.
+- Testes: `pnpm test` · Tipos: `pnpm typecheck` · Lint: `pnpm lint`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## O que tem na demo
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Tela | O que mostra |
+|---|---|
+| **Hoje** | Caixa, a receber/pagar hoje, vencidos ("explique este número" em cada card), saldo projetado, pendências e o que os agentes fizeram |
+| **Inbox** | Exceções dos agentes com evidência e botões Aprovar / alternativas / Descartar |
+| **Vendas** | Orçamentos (enviar, aprovar → vira pedido com os mesmos preços, recusar) e pedidos; faturar gera NF-e (produtos) e/ou NFS-e (serviços) |
+| **Financeiro** | Contas a receber/pagar, cobrança, baixa/estorno, importação de extrato OFX com conciliação automática, NF-e de compra via XML |
+| **Fiscal** | Notas emitidas (simuladas) com destaque de CBS/IBS de teste 2026 |
+| **Cadastros** | Clientes, fornecedores e catálogo com criar/editar; CPF/CNPJ validado, NCM para produto, código LC 116 e ISS para serviço |
+| **Relatórios** | DRE gerencial, balancete (débitos = créditos) e projeção de caixa |
+| **Atividade** | Trilha de auditoria com **Desfazer** (gera estorno, nada é apagado) |
+| **Copiloto** | Chat lateral com cartões de confirmação, anexos (.ofx / .xml) por arrastar e soltar; Ctrl+K pergunta ou navega |
 
-## Learn More
+## Arquitetura (o que já é a base do produto)
 
-To learn more about Next.js, take a look at the following resources:
+```
+UI (telas + Copiloto + Ctrl K)
+        │  tudo passa pelo mesmo caminho
+        ▼
+lib/actions   catálogo tipado (Zod): nome, risco, prévia, execução, desfazer
+        │  executeAction(): valida → transação → auditoria → resolve inbox
+        ▼
+lib/core      regras determinísticas, sem LLM: razão de partidas dobradas imutável,
+              cadastros (CPF/CNPJ), orçamentos, vendas/faturamento, financeiro, conciliação,
+              NF-e (XML), impostos, relatórios
+        ▼
+lib/db        SQLite (node:sqlite) com valores em centavos e gatilhos de imutabilidade
+lib/agents    Copiloto: Claude com as ações como ferramentas, ou modo roteirizado
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Princípios (veja `CLAUDE.md`):
+- A IA **nunca** escreve no banco. Leituras executam direto; escritas viram **cartão de confirmação**.
+- Dinheiro em centavos inteiros. O razão é imutável e se corrige só por estorno.
+- Ambiguidade (dois clientes, dois títulos com o mesmo valor) vai para o humano, nunca para um chute.
