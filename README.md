@@ -11,9 +11,14 @@ empresa fictícia (Nexo Tecnologia, Simples Nacional, São Paulo).
 
 ```bash
 pnpm install
-cp .env.example .env.local   # opcional: coloque ANTHROPIC_API_KEY para usar o Claude
-pnpm dev                     # http://localhost:3000
+cp .env.example apps/web/.env.local   # opcional: coloque ANTHROPIC_API_KEY para usar o Claude
+pnpm dev                              # http://localhost:3000
 ```
+
+O repositório é um monorepo pnpm (estrutura do `docs/plano.md`, seção 3): a demo fica em `apps/web` e
+os comandos da raiz valem para todos os pacotes. O Postgres 16 da Fase 0 sobe com `pnpm db:up`
+(precisa de Docker; veja [`docs/banco-local.md`](docs/banco-local.md)). A demo ainda usa SQLite e não
+depende dele.
 
 - **Sem chave de API:** o Copiloto roda no *modo roteirizado*, que entende as frases do roteiro
   (`docs/roteiro-demo.md`) e chama as mesmas ações do catálogo.
@@ -36,6 +41,8 @@ pnpm dev                     # http://localhost:3000
 | **Copiloto** | Chat lateral com cartões de confirmação, anexos (.ofx / .xml) por arrastar e soltar; Ctrl+K pergunta ou navega |
 
 ## Arquitetura (o que já é a base do produto)
+
+Caminhos relativos a `apps/web`.
 
 ```
 UI (telas + Copiloto + Ctrl K)

@@ -1,8 +1,11 @@
 # Orbe ERP: regras do projeto
 
-@AGENTS.md
+@apps/web/AGENTS.md
 
 Protótipo de ERP AI-first para PMEs brasileiras. Plano completo em `docs/plano.md`.
+
+Monorepo pnpm (plano, seção 3): a demo mora em `apps/web`; `packages/*` recebe o que for saindo
+dela na Fase 0. Os caminhos `lib/…` abaixo são relativos a `apps/web`.
 
 ## Constituição (não negociável)
 - **Toda escrita passa por `executeAction()`** (`lib/actions/index.ts`): valida o Zod, roda numa transação, grava `activity` com `undo`. Nada de SQL de escrita fora de `lib/core`.
@@ -13,7 +16,8 @@ Protótipo de ERP AI-first para PMEs brasileiras. Plano completo em `docs/plano.
 - Toda ação nova no catálogo precisa de `preview` legível (é o que o usuário confirma) e, se possível, `undo`.
 
 ## Como trabalhar
-- `pnpm test` (vitest, banco em memória) · `pnpm typecheck` · `pnpm lint` · `pnpm dev`
+- Na raiz: `pnpm test` (vitest, banco em memória) · `pnpm typecheck` · `pnpm lint` · `pnpm dev` (rodam em todos os pacotes do workspace)
+- Postgres 16 local: `pnpm db:up` / `pnpm db:down` (`docker-compose.yml`, ver `docs/banco-local.md`). A demo ainda não usa.
 - O banco da demo fica em `~/.orbe-erp/demo.db` (fora do projeto, para o watcher do Next não entrar em loop). Use `POST /api/reset` para semear de novo.
 - Next.js 16 com Cache Components: páginas leem o banco após `await connection()` e têm `loading.tsx` próprio.
 - `node:sqlite` devolve objetos sem protótipo: espalhe (`{...row}`) antes de passar para componentes cliente (ver `plain()` em `repo.ts`).
