@@ -1,7 +1,8 @@
 import type { DB } from "../db";
+import { fmtDate } from "./dates";
 import { postEntry, reverseEntry, type Account } from "./ledger";
-import { assertCents, type Cents } from "./money";
-import { BusinessError, getBankTxn, getTitle, resolveParty } from "./repo";
+import { assertCents, brl, type Cents } from "./money";
+import { BusinessError, getBankTxn, getTitle, resolveParty, type BankTxn } from "./repo";
 
 export const PAYABLE_CATEGORIES: Record<string, Account> = {
   "Compras de mercadorias": "custo_mercadorias",
@@ -110,10 +111,18 @@ export function unsettleTitle(db: DB, id: number, date: string) {
 
 // ---------- Conciliação bancária ----------
 
+/** Recusa tratar de novo: diz qual transação, como foi tratada e como voltar atrás. */
+function alreadyHandled(tx: BankTxn) {
+  const state = tx.status === "ignorado" ? "ignorada" : "conciliada";
+  return new BusinessError(
+    `A transação "${tx.description}" de ${brl(Math.abs(tx.amount_cents))} em ${fmtDate(tx.date)} já foi ${state}. Para tratar de novo, desfaça em Atividade.`,
+  );
+}
+
 export function reconcileTxn(db: DB, txnId: number, titleId: number) {
   const tx = getBankTxn(db, txnId);
   const t = getTitle(db, titleId);
-  if (tx.status !== "pendente") throw new BusinessError("Transação já conciliada");
+  if (tx.status !== "pendente") throw alreadyHandled(tx);
   const expectedType = tx.amount_cents > 0 ? "receber" : "pagar";
   if (t.type !== expectedType)
     throw new BusinessError(`Transação de ${tx.amount_cents > 0 ? "entrada" : "saída"} não pode baixar título a ${t.type}`);
@@ -125,7 +134,7 @@ export function reconcileTxn(db: DB, txnId: number, titleId: number) {
 /** Lança diretamente uma saída do extrato como despesa (ex.: tarifa). */
 export function classifyTxn(db: DB, txnId: number, category: string) {
   const tx = getBankTxn(db, txnId);
-  if (tx.status !== "pendente") throw new BusinessError("Transação já tratada");
+  if (tx.status !== "pendente") throw alreadyHandled(tx);
   if (tx.amount_cents >= 0) throw new BusinessError("Só saídas podem ser classificadas como despesa");
   const account = PAYABLE_CATEGORIES[category];
   if (!account || account === "impostos_recolher") throw new BusinessError(`Categoria inválida: ${category}`);
@@ -144,7 +153,7 @@ export function classifyTxn(db: DB, txnId: number, category: string) {
 
 export function ignoreTxn(db: DB, txnId: number) {
   const tx = getBankTxn(db, txnId);
-  if (tx.status !== "pendente") throw new BusinessError("Transação já tratada");
+  if (tx.status !== "pendente") throw alreadyHandled(tx);
   db.prepare("UPDATE bank_txns SET status='ignorado' WHERE id=?").run(txnId);
 }
 

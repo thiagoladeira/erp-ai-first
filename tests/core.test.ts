@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createMemoryDb } from "../lib/db";
-import { today } from "../lib/core/dates";
+import { fmtDate, today } from "../lib/core/dates";
 import { balance, postEntry, reverseEntry, trialBalance } from "../lib/core/ledger";
 import { invoiceOrder, cancelInvoicing, planInvoice } from "../lib/core/sales";
-import { listTitles, getOrder } from "../lib/core/repo";
-import { settleTitle, unsettleTitle, createPayable } from "../lib/core/finance";
+import { listTitles, getOrder, listBankTxns } from "../lib/core/repo";
+import { settleTitle, unsettleTitle, createPayable, classifyTxn, ignoreTxn, reconcileTxn } from "../lib/core/finance";
 import { importStatement } from "../lib/core/bank";
 import { sampleOfx } from "../lib/core/samples";
 
@@ -87,5 +87,24 @@ describe("financeiro", () => {
     expect(sumTrial(db)).toBe(0);
     const again = importStatement(db, sampleOfx(db, today()), "teste2");
     expect(again.imported).toBe(0);
+  });
+  it("tratar de novo uma transação diz qual é, como foi tratada e como desfazer", () => {
+    const db = createMemoryDb();
+    importStatement(db, sampleOfx(db, today()), "teste");
+    const tarifa = listBankTxns(db).find((t) => t.description === "TARIFA PACOTE SERVICOS PJ")!;
+    const conciliada = listBankTxns(db, "conciliado")[0];
+    const titulo = listTitles(db, { status: "aberto" })[0];
+    const quando = fmtDate(tarifa.date);
+
+    ignoreTxn(db, tarifa.id);
+    const ignorada = new RegExp(`A transação "TARIFA PACOTE SERVICOS PJ" de R\\$\\s89,90 em ${quando} já foi ignorada\\. Para tratar de novo, desfaça em Atividade\\.`);
+    expect(() => ignoreTxn(db, tarifa.id)).toThrow(ignorada);
+    expect(() => classifyTxn(db, tarifa.id, "Tarifas bancárias")).toThrow(ignorada);
+    expect(() => reconcileTxn(db, tarifa.id, titulo.id)).toThrow(ignorada);
+
+    expect(() => reconcileTxn(db, conciliada.id, titulo.id)).toThrow(/já foi conciliada\. Para tratar de novo, desfaça em Atividade\./);
+    expect(() => ignoreTxn(db, conciliada.id)).toThrow(new RegExp(`"${conciliada.description}" de R\\$\\s[\\d.]+,\\d{2} em ${fmtDate(conciliada.date)} já foi conciliada`));
+    expect(listBankTxns(db).find((t) => t.id === tarifa.id)!.status).toBe("ignorado");
+    expect(sumTrial(db)).toBe(0);
   });
 });
